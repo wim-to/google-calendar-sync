@@ -3,7 +3,7 @@
 Scope: `src/`, the live script's settings page (with a stand-in for Google's services) and the
 sync engine (`tests/`). No real calendar was read or changed during the audit.
 
-Baseline: no tests. Now: 20 tests, of which 16 fail on the code from before the audit.
+Baseline: no tests. Now: 24 tests, of which 16 of the first 20 fail on the code from before the audit.
 
 ## Inventory
 
@@ -40,6 +40,13 @@ All confirmed. Those marked "test" are reproduced in `tests/sync.test.js`.
 | 18 | Low | Declined invitations were copied | Fixed, test: new option, on for newly added sources |
 | 19 | Low | Going back to "Calendar color" does not reset the color of existing copies | Won't fix: it can't be told apart from a color set by hand |
 | 20 | Low | Settings are limited to 9 KB by Google, roughly 20 source calendars | Open |
+
+An independent review of the first version of these fixes found that an event deleted in a two-way
+sync could come back as a "Busy" block, and that all-day events were still copied again around
+midnight between time zones. Both are fixed, with tests.
+
+**Copies from before this version**: the sync only rewrites copies from now on. Past copies made in
+the old Private mode keep their details until "Remove synced events" is used once.
 
 ## Sound
 

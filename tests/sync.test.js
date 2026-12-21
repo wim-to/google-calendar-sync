@@ -147,6 +147,64 @@ test('a setup never removes copies of another setup', () => {
   assert.equal(dest.deleted, 0);
 });
 
+test('an event deleted or moved away in a two-way sync does not come back', () => {
+  for (const mode of [{ syncMode: 'private' }, { syncMode: 'full' }, { syncMode: 'custom', titleMode: 'keep', stripDescription: true }]) {
+    for (const change of [(e) => e.deleteEvent(), (e) => e.setTime(at('2026-10-20T09:00:00Z'), at('2026-10-20T10:00:00Z'))]) {
+      const jobs = [job('dest', [source('work', mode)]), job('work', [source('dest', mode)], { SYNC_TAG: 'Sync-222:' })];
+      const { work, dest, sync } = setup({ jobs });
+      const event = dest.add(MEETING);
+      sync();
+      assert.equal(work.events.length, 1);
+      change(event);
+      sync();
+      assert.equal(work.events.length, 0, `${mode.syncMode}: copy removed`);
+      assert.equal(dest.events.filter((e) => e !== event).length, 0, `${mode.syncMode}: nothing came back`);
+      assert.equal(dest.created, 0);
+    }
+  }
+});
+
+test('three calendars in a circle settle, also when an event is deleted', () => {
+  const mode = { syncMode: 'private' };
+  const c = new FakeCalendar('c');
+  const jobs = [
+    job('c', [source('dest', mode)], { SYNC_TAG: 'Sync-3:' }),
+    job('dest', [source('work', mode)], { SYNC_TAG: 'Sync-2:' }),
+    job('work', [source('c', mode)], { SYNC_TAG: 'Sync-1:' }),
+  ];
+  const { work, dest, sync } = setup({ more: [c], jobs });
+  const event = work.add(MEETING);
+  for (let i = 0; i < 5; i++) sync();
+  assert.deepEqual([work, dest, c].map((x) => x.events.length), [1, 1, 1]);
+  event.deleteEvent();
+  for (let i = 0; i < 5; i++) sync();
+  assert.deepEqual([work, dest, c].map((x) => x.events.length), [0, 0, 0]);
+});
+
+test('a two-way setup with a second source still passes that one on', () => {
+  const other = new FakeCalendar('other');
+  const jobs = [job('dest', [source('work')]), job('work', [source('dest'), source('other')], { SYNC_TAG: 'Sync-222:' })];
+  const { work, dest, sync } = setup({ more: [other], jobs });
+  other.add(MEETING);
+  sync();
+  sync();
+  sync();
+  assert.deepEqual([titles(work), titles(dest)], [['Salary talk'], ['Salary talk']]);
+  assert.equal(dest.created, 1);
+});
+
+test('all-day events are not copied again around midnight when time zones differ', () => {
+  for (const zone of [2, -5, 13]) {
+    const { work, dest, sync, clock } = setup({ dest: { zoneOffset: -zone * 60 * MIN } });
+    work.add({ ...MEETING, allDay: true, start: at('2026-06-11T00:00:00Z'), end: at('2026-06-12T00:00:00Z') });
+    for (let i = 0; i < 4 * 24; i++) {
+      clock.now += 60 * MIN;
+      sync();
+    }
+    assert.deepEqual([dest.created, dest.deleted], [1, 0], `zone ${zone}`);
+  }
+});
+
 // --- Time window ---
 
 test('a copy with time added after it stays while that time runs', () => {

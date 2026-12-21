@@ -9,6 +9,9 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 const MAX_RUN_MS = 5 * MINUTE_MS;
 // Every copy starts its description with its setup's tag ("Sync-12345:") and the source event's id.
 const ANY_TAG = 'Sync-\\d+:';
+// All-day events start at midnight in their calendar's own time zone, so the same day can fall
+// inside the window in one calendar and outside it in the other. Look this much further.
+const ZONE_MARGIN_MS = 2 * DAY_MS;
 
 function doGet() {
     return HtmlService.createHtmlOutputFromFile('Index')
@@ -110,7 +113,7 @@ function runAllJobs() {
                 cleanupEnd: new Date(start.getTime() + Math.max(days, oldDays) * DAY_MS),
                 deadline: deadline
             };
-            if (syncSources(job, destCal, window, run, report)) run.windows[job.SYNC_TAG] = days;
+            if (syncSources(jobs, job, destCal, window, run, report)) run.windows[job.SYNC_TAG] = days;
             else run.windows[job.SYNC_TAG] = Math.max(days, oldDays);
         } catch (err) {
             report('', err);
@@ -128,15 +131,11 @@ function addProblem(run, destination, source, err) {
 }
 
 /** Returns true when every source was copied completely and leftovers were removed. */
-function syncSources(job, destCal, window, run, report) {
+function syncSources(jobs, job, destCal, window, run, report) {
     const existingEventsMap = getManagedEventsMap(job, destCal, window.start, window.cleanupEnd);
-    const context = { job: job, destCal: destCal, window: window, run: run, existing: existingEventsMap, done: new Set() };
-    // Only read when a source holds copies made by another setup
-    context.isFromDestination = event => {
-        const origins = getOriginIds(event);
-        if (!origins.length) return false;
-        if (!context.ownIds) context.ownIds = getOwnEventIds(destCal, window);
-        return origins.some(id => context.ownIds.has(id));
+    const context = {
+        job: job, destCal: destCal, window: window, run: run, existing: existingEventsMap, done: new Set(),
+        isFromDestination: makeOriginCheck(jobs, job, window)
     };
     let allSourcesOk = true;
 
@@ -157,7 +156,9 @@ function syncSources(job, destCal, window, run, report) {
 
     // Only remove leftovers when every source was read completely. Otherwise a temporarily
     // unreachable source calendar would make its events look "orphaned" and get deleted.
-    if (allSourcesOk) run.removed += deleteEvents(existingEventsMap.values());
+    if (allSourcesOk) {
+        run.removed += deleteEvents([...existingEventsMap.values()].filter(e => e.getEndTime() > window.start && e.getStartTime() < window.cleanupEnd));
+    }
     return allSourcesOk;
 }
 
@@ -171,8 +172,8 @@ function processSourceToDestination(context, sourceConfig) {
     if (!sourceCal) throw new Error('Calendar not found.');
 
     // A copy can last longer than its source event, so look as far around the window as the buffers reach
-    const from = new Date(window.start.getTime() - toBufferMs(sourceConfig.bufferAfterH, sourceConfig.bufferAfterM));
-    const to = new Date(window.end.getTime() + toBufferMs(sourceConfig.bufferBeforeH, sourceConfig.bufferBeforeM));
+    const from = new Date(window.start.getTime() - ZONE_MARGIN_MS - toBufferMs(sourceConfig.bufferAfterH, sourceConfig.bufferAfterM));
+    const to = new Date(window.end.getTime() + ZONE_MARGIN_MS + toBufferMs(sourceConfig.bufferBeforeH, sourceConfig.bufferBeforeM));
     let failure = null;
     let failures = 0;
 
@@ -185,7 +186,8 @@ function processSourceToDestination(context, sourceConfig) {
 
             const data = prepareEventData(sourceConfig, sourceEvent, job.SYNC_TAG);
             const times = getDestTimes(sourceEvent, data);
-            if (times.end <= window.start || times.start >= window.end) continue;
+            const inWindow = times.end > window.start && times.start < window.end;
+            if (!inWindow && !sourceEvent.isAllDayEvent()) continue;
 
             // The same meeting can be in several sources (one invitation, two accounts): copy it once
             const eventKey = getEventKey(sourceEvent, times.start, sourceEvent.getId());
@@ -195,7 +197,7 @@ function processSourceToDestination(context, sourceConfig) {
             if (existingEvent) {
                 if (updateEvent(existingEvent, sourceEvent, data, sourceConfig.color)) run.updated++;
                 existing.delete(eventKey);
-            } else {
+            } else if (inWindow) {
                 createEvent(destCal, sourceEvent, data, sourceConfig.color);
                 run.created++;
             }
@@ -218,19 +220,40 @@ function getEventKey(event, start, id) {
     return `${when}|${(String(id).match(/^[^\s<]+/) || [''])[0]}`;
 }
 
-/** Ids of the events that a copy was made from, along every setup it went through. */
-function getOriginIds(event) {
-    return [...event.getDescription().matchAll(new RegExp(`${ANY_TAG}\\s*([^\\s<]+)`, 'g'))].map(m => m[1]);
+/** Which setups an event was copied by, and the id of the event each of them copied. */
+function getOrigins(event) {
+    return [...event.getDescription().matchAll(new RegExp(`(${ANY_TAG})\\s*([^\\s<]+)`, 'g'))].map(m => ({ tag: m[1], id: m[2] }));
 }
 
-/** Ids of the destination's own events: the ones no setup put there. */
-function getOwnEventIds(calendar, window) {
-    const isCopy = tagPattern(ANY_TAG);
-    const ids = new Set();
-    // Wider than the window: a copy with buffers can overlap it when its original no longer does
-    calendar.getEvents(new Date(window.start.getTime() - 7 * DAY_MS), new Date(window.cleanupEnd.getTime() + 7 * DAY_MS))
-        .forEach(e => { if (!isCopy.test(e.getDescription())) ids.add(e.getId()); });
-    return ids;
+/**
+ * Returns a function that tells whether a source event is itself a copy of something in the
+ * destination. Without it, calendars synced both ways would get their own events back.
+ */
+function makeOriginCheck(jobs, job, window) {
+    const destination = job.DESTINATION_CALENDAR_ID;
+    // Only read when needed: most sources hold no copies. Wider than the window because of buffers.
+    const cache = {};
+    const read = id => {
+        if (cache[id]) return cache[id];
+        const calendar = CalendarApp.getCalendarById(id);
+        if (!calendar) throw new Error('Calendar not found.');
+        const events = calendar.getEvents(new Date(window.start.getTime() - 7 * DAY_MS), new Date(window.cleanupEnd.getTime() + 7 * DAY_MS));
+        const isCopy = tagPattern(ANY_TAG);
+        return cache[id] = {
+            all: new Set(events.map(e => e.getId())),
+            own: new Set(events.filter(e => !isCopy.test(e.getDescription())).map(e => e.getId()))
+        };
+    };
+
+    return event => getOrigins(event).some(origin => {
+        if (read(destination).own.has(origin.id)) return true;
+        const setup = jobs.find(j => j.SYNC_TAG === origin.tag);
+        const sources = ((setup && setup.SOURCES) || []).map(s => s.id);
+        if (!sources.includes(destination)) return false;
+        // That setup copies from the destination. Unless the original is found in another of its
+        // sources, it was in the destination and has been deleted or moved: don't bring it back.
+        return !sources.some(id => id !== destination && id !== setup.DESTINATION_CALENDAR_ID && read(id).all.has(origin.id));
+    });
 }
 
 /**
@@ -254,6 +277,8 @@ function getDestTimes(sourceEvent, data) {
 }
 
 function prepareEventData(config, event, tag) {
+    // Kept when the description is left out: it is how a copy is recognised further on
+    const originLines = getOrigins(event).map(o => `${o.tag} ${o.id}`).join("\n");
     let title = event.getTitle();
     let desc = event.getDescription();
     let loc = event.getLocation();
@@ -266,14 +291,14 @@ function prepareEventData(config, event, tag) {
     if (config.syncMode === 'private') {
         // Only a busy block: whoever can edit the destination calendar sees everything in it
         title = "Busy";
-        desc = "";
+        desc = originLines;
         loc = "";
         visibility = CalendarApp.Visibility.PRIVATE;
     } else {
         if (config.syncMode === 'custom') {
             if (config.titleMode === 'prefix') title = config.titleContent + title;
             if (config.titleMode === 'replace') title = config.titleContent;
-            if (config.stripDescription) desc = "";
+            if (config.stripDescription) desc = originLines;
             if (config.stripLocation) loc = "";
         }
         if (config.visibilityOverride === 'private') visibility = CalendarApp.Visibility.PRIVATE;
@@ -364,7 +389,9 @@ function tagPattern(tagSource) {
 function getManagedEventsMap(job, calendar, start, end) {
     const map = new Map();
     const pattern = tagPattern(escapeRegExp(job.SYNC_TAG));
-    calendar.getEvents(start, end).forEach(e => {
+    const from = new Date(start.getTime() - ZONE_MARGIN_MS);
+    const to = new Date(end.getTime() + ZONE_MARGIN_MS);
+    calendar.getEvents(from, to).forEach(e => {
         const m = e.getDescription().match(pattern);
         if (!m) return;
         const key = getEventKey(e, e.getStartTime(), m[1]);
