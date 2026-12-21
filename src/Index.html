@@ -3,287 +3,418 @@
 <head>
     <meta charset="UTF-8">
     <title>Calendar Sync Settings</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
-    <style> [v-cloak] { display: none; } </style>
+    <!-- The integrity hash makes the browser refuse this file if it is ever changed on the CDN. -->
+    <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js" crossorigin="anonymous"
+            integrity="sha384-W/1Fp/LgAYO/oTn9Gs+PbeWuMuq1eQCnUMPCeg8POmMYchhzxctjEqtbiCIxDOON"></script>
+    <style>
+        :root {
+            color-scheme: light dark;
+            --page: #f4f5f7; --surface: #ffffff; --sunken: #f4f5f7;
+            --text: #1d2430; --muted: #566070; --line: #d5dae1; --control: #7b8594;
+            --accent: #1a5fc4; --on-accent: #ffffff;
+            --danger: #b3261e; --danger-bg: #fdeceb; --ok-bg: #e6f3ea; --ok: #1c6137;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --page: #14171c; --surface: #1e2229; --sunken: #262b34;
+                --text: #e6e9ee; --muted: #a9b2c0; --line: #3a414d; --control: #7d8798;
+                --accent: #8ab4f8; --on-accent: #10203a;
+                --danger: #f5a49d; --danger-bg: #3d2220; --ok-bg: #1d3526; --ok: #9bd5af;
+            }
+        }
+        * { box-sizing: border-box; }
+        [v-cloak] { display: none; }
+        body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 56rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+        h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; }
+        h2 { font-size: 1.125rem; margin: 0; }
+        h3 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
+        p { margin: 0; }
+        .muted { color: var(--muted); font-size: .875rem; }
+        .bar { position: sticky; top: 0; z-index: 1; background: var(--page); border-bottom: 1px solid var(--line); }
+        .bar > div { max-width: 56rem; margin: 0 auto; padding: .75rem 1rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; }
+        .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+        .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; margin-bottom: 1.25rem; }
+        .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+        .grow { flex: 1 1 16rem; min-width: 0; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem 1.5rem; }
+
+        label, legend { font-size: .875rem; font-weight: 600; }
+        .field > label { display: block; margin-bottom: .25rem; }
+        fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+        legend { padding: 0; margin-bottom: .25rem; }
+        select, input[type=text], input[type=number] { width: 100%; min-height: 44px; padding: .5rem .625rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control); border-radius: 6px; }
+        input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--danger); }
+        .check { display: flex; gap: .625rem; align-items: center; min-height: 44px; font-weight: 400; font-size: 1rem; cursor: pointer; }
+        .check input { width: 1.125rem; height: 1.125rem; margin: 0; flex: none; accent-color: var(--accent); }
+        .time { display: flex; gap: .5rem; align-items: center; }
+        .time input[type=number] { width: 4.25rem; }
+        .time label { font-weight: 400; }
+
+        button { min-height: 44px; padding: .5rem 1rem; font: inherit; font-weight: 600; border-radius: 6px; border: 1px solid var(--control); background: var(--surface); color: var(--text); cursor: pointer; }
+        button:hover:not(:disabled) { background: var(--sunken); }
+        button:disabled { opacity: .6; cursor: default; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+        button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(.92); }
+        button.danger { color: var(--danger); }
+        :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+        .source { border: 1px solid var(--line); border-radius: 6px; margin-bottom: .5rem; }
+        .source-head { display: flex; flex-wrap: wrap; gap: 0 1rem; justify-content: space-between; align-items: center; padding: .125rem .875rem; }
+        .source-head .check { flex: 1 1 14rem; font-weight: 600; min-width: 0; }
+        .name { overflow-wrap: anywhere; min-width: 0; }
+        .source-body { border-top: 1px solid var(--line); padding: 1rem .875rem; display: grid; gap: 1rem; }
+        .modes { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+        .message { padding: .75rem 1rem; border-radius: 6px; margin-bottom: 1.25rem; overflow-wrap: anywhere; }
+        .message.error { background: var(--danger-bg); color: var(--danger); }
+        .message.ok { background: var(--ok-bg); color: var(--ok); }
+        .message ul { margin: .25rem 0 0; padding-left: 1.25rem; }
+        .error-text { color: var(--danger); font-size: .875rem; margin-top: .25rem; }
+        .foot { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
+        dialog { max-width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; background: var(--surface); color: var(--text); overflow-wrap: anywhere; }
+        dialog::backdrop { background: rgb(0 0 0 / .5); }
+        dialog p { margin: .75rem 0 1.25rem; }
+        dialog .actions { justify-content: flex-end; }
+    </style>
 </head>
-<body class="bg-gray-100 p-6 min-h-screen font-sans">
+<body>
+<noscript>This page needs JavaScript.</noscript>
+<p id="no-vue" class="message error" hidden>The page could not load completely. Check your connection and reload.</p>
 
-<div id="app" v-cloak class="max-w-4xl mx-auto">
-    <div class="flex justify-between items-center mb-6">
-        <h1 class="text-3xl font-bold text-gray-800">Calendar Sync</h1>
+<div id="app" v-cloak>
+    <header class="bar">
         <div>
-            <button @click="addJob" class="bg-green-600 text-white px-4 py-2 rounded shadow hover:bg-green-700 font-bold mr-2">+ Add Destination</button>
-            <button @click="saveSettings" :disabled="isSaving" class="bg-blue-600 text-white px-6 py-2 rounded shadow hover:bg-blue-700 font-bold disabled:opacity-50 min-w-[160px]">
-                {{ isSaving ? 'Saving & Syncing...' : 'Save Settings' }}
-            </button>
-        </div>
-    </div>
-
-    <div v-if="loading" class="text-center py-10 text-gray-500 font-medium font-lg">Loading your sync configuration...</div>
-
-    <div v-else>
-        <!-- AUTOMATION TRIGGER -->
-        <div class="mb-6 bg-white p-5 rounded-lg shadow-sm border-l-4 border-blue-500 flex justify-between items-center">
-            <div>
-                <h2 class="font-bold text-gray-700">Automation Trigger</h2>
-                <p class="text-sm text-gray-500">How often should we check for updates?</p>
+            <h1>Calendar Sync</h1>
+            <div v-if="loaded" class="actions">
+                <span v-if="isDirty && !busy" class="muted">Unsaved changes</span>
+                <button class="primary" @click="save" :disabled="!!busy">{{ busy === 'save' ? 'Saving and syncing…' : 'Save and sync' }}</button>
             </div>
-            <select v-model="frequency" class="border rounded p-2 bg-blue-50 font-bold text-blue-800">
-                <option value="0">Disabled (Manual only)</option>
-                <option value="15">Every 15 minutes</option>
-                <option value="30">Every 30 minutes</option>
-                <option value="60">Every 1 hour</option>
-                <option value="1440">Once a day</option>
-            </select>
+        </div>
+    </header>
+
+    <main>
+        <div role="status">
+            <p v-if="message && !message.error" class="message ok">{{ message.text }}</p>
+        </div>
+        <div role="alert">
+            <p v-if="message && message.error" class="message error">{{ message.text }}</p>
         </div>
 
-        <!-- JOBS -->
-        <div v-for="(job, jIdx) in jobs" :key="jIdx" class="bg-white rounded-lg shadow-md p-6 mb-8 border border-gray-200">
-            <div class="flex justify-between border-b pb-4 mb-4">
-                <div class="flex-1 mr-4">
-                    <label class="block text-xs font-bold uppercase text-gray-400">Destination Calendar</label>
-                    <select v-model="job.DESTINATION_CALENDAR_ID" class="w-full border rounded p-2 mt-1 bg-gray-50 font-medium text-sm">
-                        <option v-for="c in calendars" :value="c.id">{{ c.name }}</option>
-                    </select>
-                </div>
-                <div class="w-32 mr-4">
-                    <label class="block text-xs font-bold uppercase text-gray-400">Sync Window (Days)</label>
-                    <input type="number" v-model="job.SYNC_DAYS" class="w-full border rounded p-2 mt-1">
-                </div>
-                <div class="flex items-end space-x-4 self-end mb-2">
-                    <button @click="clearDestination(job)" :disabled="isClearing" class="text-red-500 hover:text-red-700 font-bold transition text-sm disabled:opacity-50">
-                        {{ isClearing ? 'Clearing...' : 'Clear Events' }}
-                    </button>
-                    <button @click="removeJob(jIdx)" class="text-red-400 hover:text-red-600 font-bold transition text-sm">Remove Setup</button>
-                </div>
-            </div>
+        <div v-if="loadError" class="card">
+            <h2>Your settings could not be loaded</h2>
+            <p class="muted" style="margin: .5rem 0 1rem">{{ loadError }}</p>
+            <button @click="load">Retry</button>
+        </div>
+        <p v-else-if="!loaded" class="muted">Loading your calendars…</p>
 
-            <h3 class="font-bold text-gray-400 mb-3 text-xs tracking-widest uppercase">Source Calendars</h3>
-            <div v-for="cal in getOtherCalendars(job.DESTINATION_CALENDAR_ID)" :key="cal.id" class="mb-2 border rounded-lg overflow-hidden border-gray-100 shadow-sm">
-                <div class="p-3 bg-gray-50 flex justify-between items-center">
-                    <span class="font-semibold text-gray-700">{{ cal.name }}</span>
-                    <button @click="toggleSource(job, cal)" :class="isSourceEnabled(job, cal.id) ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-500'" class="px-3 py-1 rounded font-bold text-xs transition">
-                        {{ isSourceEnabled(job, cal.id) ? 'ON' : 'OFF' }}
-                    </button>
+        <template v-else>
+            <section class="card">
+                <div class="row">
+                    <div class="field grow">
+                        <label for="frequency">Sync automatically</label>
+                        <select id="frequency" v-model.number="frequency">
+                            <option :value="0">Off, only when I save</option>
+                            <option :value="15">Every 15 minutes</option>
+                            <option :value="30">Every 30 minutes</option>
+                            <option :value="60">Every hour</option>
+                            <option :value="1440">Once a day</option>
+                        </select>
+                    </div>
+                    <p class="grow muted">{{ lastRunText }}</p>
+                </div>
+                <div v-if="lastRun && lastRun.problems.length" class="message error" style="margin: 1rem 0 0">
+                    <strong>The last sync had problems.</strong> Nothing was removed from the calendars involved.
+                    <ul>
+                        <li v-for="p in lastRun.problems">{{ calendarName(p.source || p.destination) }}: {{ p.message }}</li>
+                    </ul>
+                </div>
+            </section>
+
+            <p v-if="!jobs.length" class="card">No destination yet. Add the calendar that should receive the copies.</p>
+
+            <section v-for="(job, j) in jobs" :key="job.SYNC_TAG" class="card" :aria-label="'Destination ' + (j + 1)">
+                <div class="row" style="align-items: start">
+                    <div class="field grow">
+                        <label :for="'dest' + j">Destination calendar</label>
+                        <select :id="'dest' + j" v-model="job.DESTINATION_CALENDAR_ID" :aria-invalid="showErrors && !job.DESTINATION_CALENDAR_ID" :aria-describedby="'dest-error' + j">
+                            <option value="" disabled>Choose a calendar</option>
+                            <option v-if="job.DESTINATION_CALENDAR_ID && !isAvailable(job.DESTINATION_CALENDAR_ID)" :value="job.DESTINATION_CALENDAR_ID">Not available: {{ job.DESTINATION_CALENDAR_ID }}</option>
+                            <option v-for="c in calendars" :key="c.id" :value="c.id">{{ c.name }}</option>
+                        </select>
+                        <p v-if="showErrors && !job.DESTINATION_CALENDAR_ID" :id="'dest-error' + j" class="error-text">Choose a destination calendar.</p>
+                    </div>
+                    <div class="field" style="width: 9rem">
+                        <label :for="'days' + j">Days ahead</label>
+                        <input :id="'days' + j" type="number" min="1" max="730" v-model.number="job.SYNC_DAYS" :aria-invalid="showErrors && !validDays(job)" :aria-describedby="'days-error' + j">
+                        <p v-if="showErrors && !validDays(job)" :id="'days-error' + j" class="error-text">Enter 1 to 730.</p>
+                    </div>
                 </div>
 
-                <div v-if="isSourceEnabled(job, cal.id)" class="p-5 bg-white space-y-6">
+                <h3>Copy events from</h3>
+                <p v-if="!otherCalendars(job).length" class="muted">You have no other calendars.</p>
+
+                <div v-for="s in unavailableSources(job)" :key="s.id" class="source">
+                    <div class="source-head" style="padding-block: .5rem">
+                        <div class="grow">
+                            <div class="name">{{ s.id }}</div>
+                            <div class="error-text" style="margin: 0">Not available. Until you remove it, deleted events stay in the destination.</div>
+                        </div>
+                        <button @click="removeSource(job, s.id)">Remove</button>
+                    </div>
+                </div>
+
+                <div v-for="(cal, c) in otherCalendars(job)" :key="cal.id" class="source">
+                    <div class="source-head">
+                        <label class="check">
+                            <input type="checkbox" :checked="!!getSource(job, cal.id)" @change="toggleSource(job, cal.id)">
+                            <span class="name">{{ cal.name }}</span>
+                        </label>
+                        <button v-if="getSource(job, cal.id)" style="border: 0; color: var(--accent)" @click="toggleOpen(job, cal.id)" :aria-expanded="isOpen(job, cal.id)" :aria-label="'Options for ' + cal.name">
+                            {{ isOpen(job, cal.id) ? 'Hide options' : modeName(getSource(job, cal.id)) + ', options' }}
+                        </button>
+                    </div>
+
                     <template v-for="src in [getSource(job, cal.id)]">
-
-                        <!-- HEADER LINE: SYNC OPTIONS -->
-                        <div class="flex items-center justify-between bg-gray-50 p-3 rounded-md border border-gray-100">
-                            <div class="flex space-x-6 items-center">
-                                <span class="text-xs font-bold text-gray-400 uppercase mr-2">Sync Mode</span>
-                                <label class="flex items-center cursor-pointer text-sm font-medium">
-                                    <input type="radio" v-model="src.syncMode" value="full" class="mr-2 accent-blue-600"> Full
-                                </label>
-                                <label class="flex items-center cursor-pointer text-sm font-medium">
-                                    <input type="radio" v-model="src.syncMode" value="private" class="mr-2 accent-blue-600"> Private (Lock)
-                                </label>
-                                <label class="flex items-center cursor-pointer text-sm font-medium">
-                                    <input type="radio" v-model="src.syncMode" value="custom" class="mr-2 accent-blue-600"> Custom Mask
-                                </label>
+                    <div v-if="src && isOpen(job, cal.id)" class="source-body">
+                        <fieldset>
+                            <legend>What to copy</legend>
+                            <div class="modes">
+                                <label v-for="m in modes" :key="m.id" class="check"><input type="radio" :name="'mode' + j + '-' + c" v-model="src.syncMode" :value="m.id"> {{ m.name }}</label>
                             </div>
-                            <label class="flex items-center text-sm font-bold text-blue-600 cursor-pointer hover:bg-blue-50 px-2 py-1 rounded transition">
-                                <input type="checkbox" v-model="src.skipFreeEvents" class="mr-2 w-4 h-4 accent-blue-600"> Ignore 'Free' Events
-                            </label>
-                        </div>
+                            <p class="muted">{{ modes.find(m => m.id === src.syncMode)?.help }}</p>
+                        </fieldset>
 
-                        <!-- CONTENT: APPEARANCE & MASKING -->
-                        <div class="grid grid-cols-2 gap-8">
-
-                            <!-- LEFT: APPEARANCE -->
-                            <div class="space-y-4">
-                                <h4 class="text-xs font-bold text-gray-400 uppercase tracking-tighter">Appearance</h4>
-                                <div class="grid grid-cols-1 gap-4">
-                                    <div v-if="src.syncMode !== 'private'">
-                                        <label class="block text-xs font-bold text-gray-500 mb-1">Event Color</label>
-                                        <select v-model="src.color" class="w-full border text-sm rounded p-2 bg-white">
-                                            <option value="">Default (Calendar Color)</option>
-                                            <option v-for="c in colorOptions" :value="c.id">{{ c.name }}</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-gray-500 mb-1">Availability Status</label>
-                                        <select v-model="src.transparencyOverride" class="w-full border text-sm rounded p-2 bg-white">
-                                            <option value="">Sync from Source</option>
-                                            <option value="busy">Force 'Busy'</option>
-                                            <option value="free">Force 'Free'</option>
-                                        </select>
-                                    </div>
-                                    <div v-if="src.syncMode !== 'private'">
-                                        <label class="block text-xs font-bold text-gray-500 mb-1">Privacy</label>
-                                        <select v-model="src.visibilityOverride" class="w-full border text-sm rounded p-2 bg-white">
-                                            <option value="">Default (Calendar Setting)</option>
-                                            <option value="source">Same as Source</option>
-                                            <option value="private">Force 'Private'</option>
-                                            <option value="public">Force 'Public'</option>
-                                        </select>
-                                    </div>
-                                </div>
+                        <div v-if="src.syncMode === 'custom'" class="grid">
+                            <div class="field">
+                                <label :for="'title' + j + '-' + c">Title</label>
+                                <select :id="'title' + j + '-' + c" v-model="src.titleMode">
+                                    <option value="keep">Keep</option>
+                                    <option value="prefix">Add text in front</option>
+                                    <option value="replace">Replace</option>
+                                </select>
                             </div>
-
-                            <!-- RIGHT: CONTENT MASKING -->
-                            <div class="space-y-4 border-l pl-8">
-                                <h4 class="text-xs font-bold text-gray-400 uppercase tracking-tighter">Content Masking</h4>
-
-                                <div v-if="src.syncMode === 'private'" class="text-sm text-gray-500 italic bg-gray-50 p-3 rounded leading-relaxed">
-                                    Private mode automatically strips all details and sets visibility to "Busy" for others. Note: per-event colors are only visible to you.
-                                </div>
-
-                                <div v-else-if="src.syncMode === 'full'" class="text-sm text-gray-500 italic bg-gray-50 p-3 rounded leading-relaxed">
-                                    Full sync copies all titles, descriptions, and locations as-is.
-                                </div>
-
-                                <div v-else-if="src.syncMode === 'custom'" class="space-y-4">
-                                    <div>
-                                        <label class="block text-xs font-bold text-gray-500 mb-1">Title Masking</label>
-                                        <select v-model="src.titleMode" class="w-full border text-sm rounded p-1 bg-white">
-                                            <option value="keep">Keep original</option>
-                                            <option value="prefix">Add prefix</option>
-                                            <option value="replace">Replace entirely</option>
-                                        </select>
-                                        <input v-if="src.titleMode !== 'keep'" type="text" v-model="src.titleContent" class="w-full border mt-2 p-2 text-sm rounded bg-blue-50 focus:outline-blue-200" placeholder="Title text or prefix...">
-                                    </div>
-                                    <div class="space-y-2 pt-2">
-                                        <label class="flex items-center text-sm text-gray-700 cursor-pointer"><input type="checkbox" v-model="src.stripDescription" class="mr-2 accent-blue-600"> Strip Description & URLs</label>
-                                        <label class="flex items-center text-sm text-gray-700 cursor-pointer"><input type="checkbox" v-model="src.stripLocation" class="mr-2 accent-blue-600"> Strip Location</label>
-                                        <label class="flex items-center text-sm text-gray-700 cursor-pointer"><input type="checkbox" v-model="src.stripAttachments" class="mr-2 accent-blue-600"> Strip Attachments</label>
-                                    </div>
-                                </div>
+                            <div v-if="src.titleMode !== 'keep'" class="field">
+                                <label :for="'text' + j + '-' + c">{{ src.titleMode === 'prefix' ? 'Text in front' : 'New title' }}</label>
+                                <input :id="'text' + j + '-' + c" type="text" v-model="src.titleContent">
+                            </div>
+                            <div>
+                                <label class="check"><input type="checkbox" v-model="src.stripDescription"> Leave out the description</label>
+                                <label class="check"><input type="checkbox" v-model="src.stripLocation"> Leave out the location</label>
                             </div>
                         </div>
 
-                        <!-- BUFFER TIME -->
-                        <div class="border-t pt-4">
-                            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-tighter mb-3">
-                                Buffer Time
-                                <span class="normal-case font-normal tracking-normal text-gray-400">(makes timed events longer in the destination calendar)</span>
-                            </h4>
-                            <div class="grid grid-cols-2 gap-8">
-                                <div>
-                                    <label class="block text-xs font-bold text-gray-500 mb-1">Before event</label>
-                                    <div class="flex items-center space-x-2">
-                                        <input type="number" min="0" v-model.number="src.bufferBeforeH" placeholder="0" class="w-20 border rounded p-2 text-sm">
-                                        <span class="text-sm text-gray-500">HH</span>
-                                        <input type="number" min="0" max="59" v-model.number="src.bufferBeforeM" placeholder="0" class="w-20 border rounded p-2 text-sm">
-                                        <span class="text-sm text-gray-500">mm</span>
-                                    </div>
-                                </div>
-                                <div class="border-l pl-8">
-                                    <label class="block text-xs font-bold text-gray-500 mb-1">After event</label>
-                                    <div class="flex items-center space-x-2">
-                                        <input type="number" min="0" v-model.number="src.bufferAfterH" placeholder="0" class="w-20 border rounded p-2 text-sm">
-                                        <span class="text-sm text-gray-500">HH</span>
-                                        <input type="number" min="0" max="59" v-model.number="src.bufferAfterM" placeholder="0" class="w-20 border rounded p-2 text-sm">
-                                        <span class="text-sm text-gray-500">mm</span>
-                                    </div>
-                                </div>
+                        <div class="grid">
+                            <div class="field">
+                                <label :for="'show' + j + '-' + c">Show as</label>
+                                <select :id="'show' + j + '-' + c" v-model="src.transparencyOverride">
+                                    <option value="">Same as the original</option>
+                                    <option value="busy">Always busy</option>
+                                    <option value="free">Always free</option>
+                                </select>
+                            </div>
+                            <div v-if="src.syncMode !== 'private'" class="field">
+                                <label :for="'vis' + j + '-' + c">Visibility</label>
+                                <select :id="'vis' + j + '-' + c" v-model="src.visibilityOverride">
+                                    <option value="">Calendar default</option>
+                                    <option value="source">Same as the original</option>
+                                    <option value="private">Always private</option>
+                                    <option value="public">Always public</option>
+                                </select>
+                                <p v-if="!src.visibilityOverride" class="muted" style="margin-top: .25rem">Private events stay private.</p>
+                                <p v-if="src.visibilityOverride === 'public'" class="error-text">Private events become public too.</p>
+                            </div>
+                            <div v-if="src.syncMode !== 'private'" class="field">
+                                <label :for="'color' + j + '-' + c">Color</label>
+                                <select :id="'color' + j + '-' + c" v-model="src.color">
+                                    <option value="">Calendar color</option>
+                                    <option v-for="(name, i) in colors" :key="i" :value="i + 1">{{ name }}</option>
+                                </select>
                             </div>
                         </div>
 
+                        <div>
+                            <label class="check"><input type="checkbox" v-model="src.skipFreeEvents"> Skip events shown as free</label>
+                            <label class="check"><input type="checkbox" v-model="src.skipDeclinedEvents"> Skip invitations I declined</label>
+                        </div>
+
+                        <div class="grid">
+                            <fieldset v-for="b in buffers" :key="b.key">
+                                <legend>{{ b.name }}</legend>
+                                <div class="time">
+                                    <input :id="b.key + 'H' + j + '-' + c" type="number" min="0" v-model.number="src[b.key + 'H']"><label :for="b.key + 'H' + j + '-' + c">hours</label>
+                                    <input :id="b.key + 'M' + j + '-' + c" type="number" min="0" max="59" v-model.number="src[b.key + 'M']"><label :for="b.key + 'M' + j + '-' + c">minutes</label>
+                                </div>
+                            </fieldset>
+                        </div>
+                        <p class="muted" style="margin-top: -.5rem">Extra time makes the copy longer. All-day events stay as they are.</p>
+                    </div>
                     </template>
                 </div>
-            </div>
-        </div>
-    </div>
+
+                <div class="actions foot">
+                    <button @click="askClear(job)" :disabled="!!busy">{{ busy === job.SYNC_TAG ? 'Removing…' : 'Remove synced events' }}</button>
+                    <button class="danger" @click="askRemove(j)" :disabled="!!busy">Delete setup</button>
+                </div>
+            </section>
+
+            <button @click="addJob">Add destination</button>
+        </template>
+    </main>
+
+    <dialog ref="dialog" aria-labelledby="dialog-title" @close="dialogClosed">
+        <h2 id="dialog-title">{{ dialog.title }}</h2>
+        <p>{{ dialog.text }}</p>
+        <form method="dialog" class="actions">
+            <button value="cancel">Cancel</button>
+            <button value="ok" class="danger">{{ dialog.action }}</button>
+        </form>
+    </dialog>
 </div>
 
 <script>
-    const { createApp } = Vue;
-    createApp({
+    if (!window.Vue) document.getElementById('no-vue').hidden = false;
+
+    /** Calls a function in Code.js and returns a promise. */
+    const server = (name, ...args) => new Promise((resolve, reject) =>
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args));
+    const errorText = err => (err && err.message) || String(err);
+
+    const SOURCE_DEFAULTS = {
+        skipFreeEvents: true, skipDeclinedEvents: true,
+        syncMode: 'full', titleMode: 'keep', titleContent: '', stripDescription: false, stripLocation: false,
+        color: '', transparencyOverride: '', visibilityOverride: '',
+        bufferBeforeH: 0, bufferBeforeM: 0, bufferAfterH: 0, bufferAfterM: 0
+    };
+
+    Vue.createApp({
         data() {
             return {
-                loading: true, isSaving: false, isClearing: false,
-                calendars: [], jobs: [], frequency: 0,
-                colorOptions: [
-                    { id: 1, name: "Lavender" }, { id: 2, name: "Sage" }, { id: 3, name: "Grape" },
-                    { id: 4, name: "Flamingo" }, { id: 5, name: "Banana" }, { id: 6, name: "Tangerine" },
-                    { id: 7, name: "Peacock" }, { id: 8, name: "Graphite" }, { id: 9, name: "Blueberry" },
-                    { id: 10, name: "Basil" }, { id: 11, name: "Tomato" }
-                ]
+                loaded: false, loadError: '', busy: '', message: null, showErrors: false,
+                calendars: [], jobs: [], frequency: 0, lastRun: null, saved: '', open: {},
+                dialog: { title: '', text: '', action: '', run: null },
+                modes: [
+                    { id: 'full', name: 'Everything', help: 'Copies the title, description and location. Attachments and guests are never copied.' },
+                    { id: 'private', name: 'Only busy', help: 'The copy is a private event called "Busy", without any details.' },
+                    { id: 'custom', name: 'Custom', help: '' }
+                ],
+                buffers: [{ key: 'bufferBefore', name: 'Extra time before' }, { key: 'bufferAfter', name: 'Extra time after' }],
+                colors: ['Lavender', 'Sage', 'Grape', 'Flamingo', 'Banana', 'Tangerine', 'Peacock', 'Graphite', 'Blueberry', 'Basil', 'Tomato']
+            };
+        },
+        computed: {
+            snapshot() { return JSON.stringify([this.jobs, this.frequency]); },
+            isDirty() { return this.snapshot !== this.saved; },
+            lastRunText() {
+                if (!this.lastRun) return 'No sync has run yet.';
+                const time = new Date(this.lastRun.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+                return `Last sync: ${time}. ${this.runCounts(this.lastRun)}`;
             }
         },
-        mounted() {
-            google.script.run.withSuccessHandler(c => {
-                this.calendars = c;
-                google.script.run.withSuccessHandler(s => {
-                    // Make sure sources saved by older versions have all newer fields
-                    s.jobs.forEach(job => (job.SOURCES || []).forEach(src => {
-                        if (src.visibilityOverride === undefined) src.visibilityOverride = '';
-                        ['bufferBeforeH', 'bufferBeforeM', 'bufferAfterH', 'bufferAfterM'].forEach(k => {
-                            if (src[k] === undefined) src[k] = 0;
-                        });
-                    }));
-                    this.jobs = s.jobs;
-                    this.frequency = s.frequency;
-                    this.loading = false;
-                }).getSettings();
-            }).getAvailableCalendars();
+        watch: {
+            // Messages are at the top, the button that caused them can be far below
+            message(value) { if (value) window.scrollTo(0, 0); }
         },
+        mounted() { this.load(); },
         methods: {
+            async load() {
+                this.loadError = '';
+                try {
+                    const [calendars, settings] = await Promise.all([server('getAvailableCalendars'), server('getSettings')]);
+                    // Sources saved by older versions miss newer fields. What they copy must not change by itself.
+                    settings.jobs.forEach(job => {
+                        job.SOURCES = (job.SOURCES || []).map(s => ({ ...SOURCE_DEFAULTS, skipFreeEvents: false, skipDeclinedEvents: false, ...s }));
+                    });
+                    Object.assign(this, { calendars, jobs: settings.jobs, frequency: settings.frequency, lastRun: settings.lastRun });
+                    this.saved = this.snapshot;
+                    this.loaded = true;
+                } catch (err) {
+                    this.loadError = errorText(err);
+                }
+            },
+            runCounts(run) { return `${run.created} added, ${run.updated} changed, ${run.removed} removed.`; },
+            isAvailable(id) { return this.calendars.some(c => c.id === id); },
+            calendarName(id) { return this.calendars.find(c => c.id === id)?.name || id; },
+            modeName(src) { return this.modes.find(m => m.id === src.syncMode)?.name || 'Everything'; },
+            validDays(job) { return Number.isInteger(job.SYNC_DAYS) && job.SYNC_DAYS >= 1 && job.SYNC_DAYS <= 730; },
+
             addJob() {
                 this.jobs.push({
-                    DESTINATION_CALENDAR_ID: "", SYNC_DAYS: 90,
-                    SYNC_TAG: `Sync-${Math.floor(Math.random()*100000)}:`,
+                    DESTINATION_CALENDAR_ID: '', SYNC_DAYS: 90,
+                    SYNC_TAG: `Sync-${Date.now()}:`,
                     SOURCES: []
                 });
+                this.$nextTick(() => document.getElementById('dest' + (this.jobs.length - 1)).focus());
             },
-            removeJob(i) {
-                if (confirm("Are you sure you want to remove this sync setup?\n\nEvents that were already synced to the destination calendar are NOT removed. Use 'Clear Events' first if you want them gone.")) this.jobs.splice(i, 1);
-            },
-            getOtherCalendars(id) { return this.calendars.filter(c => c.id !== id); },
-            isSourceEnabled(job, id) { return job.SOURCES.some(s => s.id === id); },
+            otherCalendars(job) { return this.calendars.filter(c => c.id !== job.DESTINATION_CALENDAR_ID); },
+            unavailableSources(job) { return job.SOURCES.filter(s => !this.isAvailable(s.id)); },
             getSource(job, id) { return job.SOURCES.find(s => s.id === id); },
-            toggleSource(job, cal) {
-                if (this.isSourceEnabled(job, cal.id)) {
-                    job.SOURCES = job.SOURCES.filter(s => s.id !== cal.id);
-                } else {
-                    job.SOURCES.push({
-                        id: cal.id, skipFreeEvents: true,
-                        syncMode: 'full', titleMode: 'keep', titleContent: '',
-                        stripDescription: false, stripLocation: false, stripAttachments: false,
-                        color: '', transparencyOverride: '', visibilityOverride: '',
-                        bufferBeforeH: 0, bufferBeforeM: 0, bufferAfterH: 0, bufferAfterM: 0
-                    });
-                }
+            removeSource(job, id) { job.SOURCES = job.SOURCES.filter(s => s.id !== id); },
+            toggleSource(job, id) {
+                if (this.getSource(job, id)) return this.removeSource(job, id);
+                job.SOURCES.push({ id, ...SOURCE_DEFAULTS });
+                this.open[job.SYNC_TAG + id] = true;
             },
-            saveSettings() {
-                this.isSaving = true;
-                google.script.run.withSuccessHandler(synced => {
-                    this.isSaving = false;
-                    if (synced) {
-                        alert("Settings saved! Your calendars have been synced.");
-                    } else {
-                        alert("Settings saved. Another sync was still running, so the new settings will apply on the next run (or press Save again to retry).");
-                    }
-                }).withFailureHandler(err => {
-                    this.isSaving = false;
-                    alert("Could not save: " + (err && err.message ? err.message : err));
-                }).saveSettings(JSON.parse(JSON.stringify(this.jobs)), parseInt(this.frequency));
-            },
-            clearDestination(job) {
-                if (this.isClearing) return;
-                if (!job.DESTINATION_CALENDAR_ID) {
-                    alert("Choose a destination calendar first.");
+            isOpen(job, id) { return !!this.open[job.SYNC_TAG + id]; },
+            toggleOpen(job, id) { this.open[job.SYNC_TAG + id] = !this.isOpen(job, id); },
+
+            async save() {
+                this.showErrors = true;
+                this.message = null;
+                if (this.jobs.some(job => !job.DESTINATION_CALENDAR_ID || !this.validDays(job))) {
+                    this.message = { error: true, text: 'Not saved. Check the marked fields.' };
+                    this.$nextTick(() => document.querySelector('[aria-invalid=true]')?.focus());
                     return;
                 }
-                const cal = this.calendars.find(c => c.id === job.DESTINATION_CALENDAR_ID);
-                const name = cal ? cal.name : job.DESTINATION_CALENDAR_ID;
-                const ok = confirm(
-                    "This will permanently delete ALL events (including events that were not created by this sync) from:\n\n" + name +
-                    "\n\nYour sync settings are NOT deleted, and synced events will reappear on the next sync.\n\nThis cannot be undone. Continue?"
-                );
-                if (!ok) return;
-                this.isClearing = true;
-                google.script.run.withSuccessHandler(count => {
-                    this.isClearing = false;
-                    alert(count + " event(s) deleted from " + name + ". Your settings are unchanged.");
-                }).withFailureHandler(err => {
-                    this.isClearing = false;
-                    alert("Could not clear events: " + (err && err.message ? err.message : err));
-                }).clearDestinationCalendar(job.DESTINATION_CALENDAR_ID);
+                this.showErrors = false;
+                // A source that became the destination can't be copied into itself
+                this.jobs.forEach(job => this.removeSource(job, job.DESTINATION_CALENDAR_ID));
+                const snapshot = this.snapshot;
+                const [jobs, frequency] = JSON.parse(snapshot);
+                this.busy = 'save';
+                try {
+                    const run = await server('saveSettings', jobs, frequency);
+                    this.saved = snapshot;
+                    if (!run) this.message = { text: 'Saved. Another sync was still running, so save again in a minute to sync with these settings.' };
+                    else {
+                        this.lastRun = run;
+                        this.message = run.problems.length
+                            ? { error: true, text: 'Saved, but the sync had problems. See below.' }
+                            : { text: `Saved and synced. ${this.runCounts(run)}` };
+                    }
+                } catch (err) {
+                    this.message = { error: true, text: 'Could not save and sync: ' + errorText(err) };
+                }
+                this.busy = '';
+            },
+
+            ask(title, text, action, run) {
+                this.dialog = { title, text, action, run };
+                this.$refs.dialog.returnValue = '';
+                this.$refs.dialog.showModal();
+            },
+            dialogClosed() { if (this.$refs.dialog.returnValue === 'ok') this.dialog.run(); },
+            askRemove(index) {
+                this.ask('Delete this setup?', 'Events it already copied stay in the destination calendar. To get rid of them, use "Remove synced events" first.', 'Delete setup',
+                    () => this.jobs.splice(index, 1));
+            },
+            askClear(job) {
+                const id = job.DESTINATION_CALENDAR_ID;
+                if (!id) { this.message = { error: true, text: 'Choose a destination calendar first.' }; return; }
+                this.ask(`Remove synced events from ${this.calendarName(id)}?`,
+                    'Copies made by every setup for this calendar are deleted. Your own events stay. The next sync adds the copies again, unless you delete the setup or turn off its calendars.', 'Remove events',
+                    () => this.clear(job));
+            },
+            async clear(job) {
+                const id = job.DESTINATION_CALENDAR_ID;
+                this.message = null;
+                this.busy = job.SYNC_TAG;
+                try {
+                    const count = await server('clearDestinationCalendar', id);
+                    this.message = { text: `${count} synced ${count === 1 ? 'event' : 'events'} removed from ${this.calendarName(id)}.` };
+                } catch (err) {
+                    this.message = { error: true, text: 'Could not remove the events: ' + errorText(err) };
+                }
+                this.busy = '';
             }
         }
     }).mount('#app');

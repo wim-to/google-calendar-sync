@@ -6,15 +6,22 @@ destination calendar, with a small settings page (web app) to choose what is cop
 ## What it does
 
 - **Several setups**: each destination calendar has its own list of source calendars.
-- **Sync mode per source**: *Full* (copy everything), *Private (Lock)* (only "busy"
-  blocks, no details) or *Custom Mask* (prefix or replace the title, strip
-  description, location or attachments).
+- **Sync mode per source**: *Everything* (title, description and location), *Only busy*
+  (a private event called "Busy", no details) or *Custom* (change the title, leave
+  out the description or location). Guests and attachments are never copied.
 - **Per source**: event color, availability (busy/free) and privacy overrides,
-  ignore "free" events, and buffer time before/after timed events.
+  skip free events and declined invitations, and extra time before/after timed events.
+- **Private events stay private** in the destination, unless you choose *Always public*.
 - **Automatic runs**: every 15 or 30 minutes, every hour or once a day.
 - Events that disappear from a source are removed from the destination. When a
   source can't be read, nothing is removed, so a temporary error never wipes events.
 - A lock makes sure two runs never overlap (no duplicate events).
+- The same meeting in two source calendars is copied once, and calendars can be synced
+  both ways: an event's copy is never sent back to the calendar it came from.
+- The settings page shows when the last sync ran and what went wrong.
+
+The sync recognises its copies by the first line of their description
+(`Sync-12345: …`). Leave that line in place.
 
 ## Where the settings live
 
@@ -29,8 +36,10 @@ committed.
 | File | What it is |
 | --- | --- |
 | `src/Code.js` | Sync engine and server functions |
-| `src/Index.html` | Settings page (Vue + Tailwind from a CDN) |
+| `src/Index.html` | Settings page (Vue from a CDN, checked with an integrity hash) |
 | `src/appsscript.json` | Apps Script manifest (time zone, web app access) |
+| `tests/` | Tests of the sync engine against a stand-in for Google Calendar: `node --test tests/*.test.js` |
+| `docs/audit/` | Report of the December 2026 audit |
 
 ## Install
 
@@ -50,9 +59,9 @@ committed.
    via *Project settings → Show "appsscript.json"*).
 3. *Deploy → New deployment → Web app*, run as yourself, access "Only myself".
 4. Open the web app URL, add a destination, switch on sources and press
-   **Save Settings**. The first save asks for calendar permissions and runs a sync.
+   **Save and sync**. The first save asks for calendar permissions and runs a sync.
 
-## Note
+## Removing copies
 
-**Clear Events** deletes *every* event in that destination calendar, also events
-the sync didn't create. Use a separate calendar as destination.
+**Remove synced events** deletes the copies that setups made in that destination
+calendar. Your own events in it stay.
